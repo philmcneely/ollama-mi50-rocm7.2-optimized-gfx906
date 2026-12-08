@@ -1,5 +1,6 @@
 # Optimized Ollama for AMD Instinct MI50 (gfx906)
 
+Update: v0.40.21 (Date: 06.12.2026) — first release that can run **Qwen4** (`qwen4:35b-a3b`): Ollama pins llama.cpp **b12973** and refuses the pull below engine 0.40.21. Hybrid build — the Go binary and the 14 `libggml-cpu-*.so` variants come from the official `ollama/ollama:0.40.21`, while `libggml-hip.so` (85 MB, gfx906 only, `v_dot4=56`) is our own HIP build of the pinned llama.cpp tree (`llama.cpp-b12973-compat`; sonames `libggml-base.so.1`, `libllama.so.1.1.0`). The hybrid exists because `ggml-cpu/amx/mmq.cpp` for sapphirerapids took over 80 minutes on a single core at `-O3` and blocked the CPU stage. Verified: `/api/version` = 0.40.21, GPU `gfx906` 32 GB, `lfm3-omni:2b` 166 tok/s, and `qwen4:35b-a3b` passes the version gate. Measured on one MI50 (Q4_K_M, 22.3 GB fully offloaded, KV `q8_0`, ctx 262144): **PP 859 tok/s, TG 33–46 tok/s**; the same GGUF on llama.cpp v1.1.1 gives PP 930 / TG 45.3, and 62 tok/s with `draft-mtp`.
 Update: v0.40.14 (Date: 05.11.2026) - same llama.cpp pin (`b11963`) as v0.40.13, so the gfx906 engine is identical; Go-side fixes only (OpenAI `/v1/responses` content, sampler defaults, cloud web-search decode, ChatGPT retries, Claude Code output limits). 13 CPU variants and the compat layer unchanged. Measured `lfm3-omni:2b` 161.3 tok/s.
 Update: v0.40.13 (Date: 30.10.2026) — rebuilt on Ollama 0.40.13 (llama.cpp b11963, the v0.8.x line): CPU backend now ships 13 arch variants, so models load again on CPUs older than Haswell (`make_cpu_buft_list: no CPU backend found`, issue #6); first release with LiquidAI LFM3 (text / vision / audio / omni)
 Update: v0.40.2 (Date: 11.10.2026) — Ollama 0.40.2 (llama.cpp b11351)
@@ -9,13 +10,13 @@ Update: v0.30.0-rc17 (Date: 17.05.2026) (add -e OLLAMA_LLM_LIBRARY=rocm)
 Update: v0.24.0 (Date: 17.05.2026)
 Update: v0.23.0 (Date: 05.05.2026)
 
-This repository contains a high-performance Docker image for **Ollama (v0.40.13)**, specifically optimized for the **AMD Instinct MI50 (32GB HBM2)**.
+This repository contains a high-performance Docker image for **Ollama (v0.40.21)**, specifically optimized for the **AMD Instinct MI50 (32GB HBM2)**.
 
 The build utilizes **ROCm 7.2** to fix critical issues found in standard deployments, such as text corruption ("garbage output") in recurrent models like **Qwen 3.5**.
 
 ## 🏷️ Which tag should I use?
 
-- **`v0.40.13`** (and `latest`) — use this by default. Engine v0.40.13 (llama.cpp b11963).
+- **`v0.40.21`** (and `latest`) — use this by default. Engine v0.40.21 (llama.cpp b12973): first tag that runs `qwen4:35b-a3b`, and the one to use for Qwen4.
 - **`v0.35.1-omni`** — an old 0.35.1 build that existed because the compatibility layer (`llama/compat`) had to be linked separately. Since **v0.40.2** the shim is part of the default build, so newer tags have no `-omni` suffix: `v0.40.2` and `v0.40.13` both include it. It is what lets you load published ollama-format GGUFs whose architecture is not registered in mainline llama.cpp (e.g. `nemotron_h_omni`; single blob: text + vision + audio). Without it you get `error loading model: unknown model architecture: '<arch>'`.
 
 Since **v0.40.13** the CPU backend is built as 13 `libggml-cpu-<arch>.so` variants (`x64`, `sse42`, `sandybridge`, `ivybridge`, `piledriver`, `haswell`, `skylakex`, `cannonlake`, `cascadelake`, `icelake`, `cooperlake`, `zen4`, `alderlake`), and the loader picks the best one for the host CPU. Earlier tags up to **v0.40.2** shipped a single library compiled for x86-64-v3, which ggml refuses to register on anything older than Haswell — that is the `make_cpu_buft_list: no CPU backend found` failure reported in issue #6.
